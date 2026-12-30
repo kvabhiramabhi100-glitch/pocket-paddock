@@ -23,6 +23,11 @@ button.main { background: #f3c667; color: #2b2410; }
 .film.ready #film p { animation: title 3.1s .5s both; } @keyframes title { 0%, 100% { opacity: 0; } 25%, 78% { opacity: 1; } }
 #film span { position: absolute; z-index: 1; right: max(18px, env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); font-size: 14px; opacity: 0; transition: opacity .3s; } .film #film span { opacity: .75; }
 header, footer { transition: opacity .6s; } .film header, .film footer { opacity: 0; visibility: hidden; }
+/* Phones and tablets: nothing over the picture. Errors still show. */
+.bare header, .bare footer, .bare #film p, .bare #film span, .bare #load > span:not(#fail) { display: none; }
+html.bare, .bare body { background: #3f5a1c; } .bare .ready #load { visibility: hidden; transition: opacity .5s, visibility 0s .5s; }
+/* Opened from the home screen: iOS can report a height that stops short of the bottom edge. */
+@media (display-mode: standalone), (display-mode: fullscreen) { .bare, .bare body, .bare canvas { height: 100vh; height: 100lvh; } }
 #load { position: fixed; inset: 0; display: grid; place-content: center; gap: 14px; background: #43543a; font-size: 19px; font-weight: 700; text-align: center; transition: opacity .5s; }
 .ready #load { opacity: 0; pointer-events: none; }
 #track { width: 190px; height: 4px; border-radius: 4px; background: rgb(255 255 255 / .22); overflow: hidden; }

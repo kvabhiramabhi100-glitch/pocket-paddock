@@ -6,6 +6,8 @@ Golden-hour sheep farm in Three.js and Vite, in the style of [Woolgathering](htt
     pnpm dev        # serves on your network, so a phone can open it
     pnpm build      # type-check and build to dist/
 
+On touch screens there are no buttons or text. Tap a sheep and sweep to shear it; tap beside it or pinch out to go back. A shorn sheep is let go by itself, and the flock regrows once all are shorn. On an iPhone, Share > Add to Home Screen opens it without the browser bars.
+
 Rebuilding the art is optional, since the results are in `public/assets`.
 
 - Scanned textures and tree: `python3 tools/fetch-assets.py && node tools/build-tree.mjs && node tools/bake.mjs && python3 tools/build-textures.py` (Pillow, numpy, Playwright)

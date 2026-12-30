@@ -10,6 +10,8 @@ export class Controls {
   onGrab?: (ndc: THREE.Vector2, tool: THREE.Vector2) => boolean;
   onRub?: (ndc: THREE.Vector2) => void;
   onRelease?: () => void;
+  /** Pinched well out while close to a sheep. */
+  onOut?: () => void;
   private follow: THREE.Object3D | null = null; private lift = 0.9; private grabbed = false; private saved = { yaw: 0, pitch: 0, dist: 0 };
   private goal = this.focus.clone();
   private yaw = -0.5; private pitch = 0.1; private dist = 13;
@@ -44,7 +46,9 @@ export class Controls {
   /** Work a little above a fingertip, so the finger does not hide the clipper head. */
   private tool(e: PointerEvent) { return this.ndc(e, e.pointerType === 'touch' ? 38 : 0); }
   view(yaw: number, pitch: number, dist: number) { this.yawT = yaw; this.pitchT = pitch; this.distT = dist; }
-  private zoom(k: number) { this.distT = clamp(this.distT * k, this.follow ? 1.7 : 3.2, this.follow ? 9 : 30); }
+  private zoom(k: number) {
+    if (this.follow && this.onOut && k > 1 && this.distT * k > 6.5) { this.onOut(); return; }
+    this.distT = clamp(this.distT * k, this.follow ? 1.7 : 3.2, this.follow ? 9 : 30); }
   private limit() { this.pitchT = clamp(this.pitchT, 0.03, 1.25); }
   private pan(dx: number, dy: number) {
     if (this.follow) return;

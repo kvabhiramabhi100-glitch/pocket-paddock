@@ -16,6 +16,8 @@ import { Sound } from './core/sound';
 import { Clipper, Motor } from './sheep/clipper';
 import { Fluff } from './sheep/fluff';
 
+/** Touch screens show no buttons or text, so gestures and timers do their work. */
+const bare = document.documentElement.classList.contains('bare');
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 async function start() {
@@ -48,7 +50,14 @@ async function start() {
   };
   /** Where a sheep is heard from: left or right of the view, and how far off. */
   const heard = (s: Sheep) => { s.voice = 0.9; const v = s.root.position.clone().project(cam), d = cam.position.distanceTo(s.root.position); return { pan: v.z < 1 ? v.x * 0.7 : 0, far: d, deep: s.root.scale.x ** 3 }; };
-  const finish = (s: Sheep) => { controls.drop(); clipper.show(false, cam); s.joy = calm ? 0 : 0.9; const h = heard(s); sound.bleat(h.pan, h.far, h.deep); navigator.vibrate?.([20, 60, 20]); label(); };
+  const finish = (s: Sheep) => { controls.drop(); clipper.show(false, cam); s.joy = calm ? 0 : 0.9; const h = heard(s); sound.bleat(h.pan, h.far, h.deep); navigator.vibrate?.([20, 60, 20]); label(); if (bare) { shorn = s; rest = 2.8; } };
+  // Without buttons: a shorn sheep is let go by itself, and once all are shorn the flock grows its wool back.
+  let shorn: Sheep | null = null, rest = 0, grow = 0;
+  const carryOn = (dt: number) => {
+    if (rest > 0 && (rest -= dt) <= 0) { if (flock.picked === shorn) choose(null); if (flock.minds.every((m) => m.sheep.bare)) grow = 3; }
+    if (grow > 0 && (grow -= dt) <= 0) { for (const m of flock.minds) m.sheep.regrowWool(); if (flock.picked) clipper.show(true, cam); label(); }
+  };
+  if (bare) controls.onOut = () => choose(null);
   back.onclick = () => choose(null);
   regrow.onclick = () => { const s = flock.picked; for (const m of s ? [s] : flock.minds.map((o) => o.sheep)) m.regrowWool(); if (s) clipper.show(true, cam); label(); };
   const COMB = 0.2; let last: Contact | null = null, sweep = 0;   // metres cut either side of the comb's centre
@@ -66,8 +75,11 @@ async function start() {
   };
   controls.onRub = clip; controls.onRelease = () => { last = null; clipper.lift(); motor.set(false, 0); tidy(); };
   const hush = (v: boolean) => { sound.mute(v); $('sound').textContent = v ? 'Sound off' : 'Sound on'; $('sound').setAttribute('aria-pressed', String(!v)); try { localStorage.setItem('paddock-quiet', v ? '1' : ''); } catch { /* storage may be blocked */ } };
-  $('sound').onclick = () => hush(!sound.muted); try { if (localStorage.getItem('paddock-quiet')) hush(true); } catch { /* same */ }
+  $('sound').onclick = () => hush(!sound.muted); try { if (!bare && localStorage.getItem('paddock-quiet')) hush(true); } catch { /* same */ }
   for (const e of ['pointerup', 'keydown'] as const) addEventListener(e, () => sound.wake());
+  // Browsers that allow it go full screen on the first tap. iPhones do not; there the home-screen icon opens without bars.
+  if (bare && document.fullscreenEnabled && !/Apple/.test(navigator.vendor) && !matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches)
+    addEventListener('pointerup', () => { document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* not allowed here */ }); }, { once: true });
   // Keyboard: Enter picks the nearest sheep, Space held clips in the middle of the view, Escape steps back.
   let held = false; const mid = new THREE.Vector2(0, 0.02);
   addEventListener('keydown', (e) => {
@@ -80,14 +92,15 @@ async function start() {
   controls.onTap = (p) => {
     ray.setFromCamera(p, cam); const h = ray.intersectObject(terrain)[0], s = flock.pick(ray);
     if (s && (!h || s.d < h.distance + 0.3)) { choose(s.s); return; }
+    if (bare && flock.picked) { choose(null); return; }   // a tap beside the sheep goes back to the flock
     if (!h || flock.picked) return;
     controls.goTo(h.point.x, h.point.z);
-    dot.style.translate = `${((p.x + 1) / 2) * innerWidth}px ${((1 - p.y) / 2) * innerHeight}px`; dot.getAnimations().forEach((a) => a.cancel());
+    dot.style.translate = `${((p.x + 1) / 2) * canvas.clientWidth}px ${((1 - p.y) / 2) * canvas.clientHeight}px`; dot.getAnimations().forEach((a) => a.cancel());
     dot.animate([{ opacity: 0.9, scale: 0.4 }, { opacity: 0, scale: 1.5 }], { duration: 420, easing: 'cubic-bezier(.2,.7,.3,1)' });
   };
   const fit = () => { const v = renderer.getDrawingBufferSize(new THREE.Vector2()); lens.setSize(v.x, v.y); };
   const star = flock.minds[1], film = new Opening($('film'), star.sheep.root, flock.minds.map((m) => m.sheep.root), () => { star.left = 2; star.sheep.lookGoal.set(0, 0); }); let wide = 36;
-  const size = () => { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; wide = 36 + 14 * (1 - Math.min(1, cam.aspect / 1.2)); cam.fov = wide * film.zoom; cam.updateProjectionMatrix(); fit(); };
+  const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); cam.aspect = w / h; wide = 36 + 14 * (1 - Math.min(1, cam.aspect / 1.2)); cam.fov = wide * film.zoom; cam.updateProjectionMatrix(); fit(); };
   addEventListener('resize', size);
   const gov = new Governor(q, (s) => { renderer.setPixelRatio(s.dpr); lawn.density(s.grass); if (lens.soft !== s.blur) lens.soft = s.blur; size(); });
 
@@ -97,7 +110,7 @@ async function start() {
 
   let n = 0;
   const frame = (dt: number) => {
-    time.value += dt; flock.update(dt, cam, gov.now.shells); controls.update(dt); if (film.on) { film.update(dt, cam); cam.fov = wide * film.zoom; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(); clipper.update(dt, cam); fluff.update(dt); sound.update(dt, () => heard(flock.minds[Math.floor(Math.random() * flock.minds.length)].sheep)); if (n % 20 === 0 && flock.picked && regrow.hidden !== flock.picked.cut < 0.02) label(); if (held) clip(mid); if (clipper.on) { motor.set(true, clipper.strain); if ((sweep += dt) > 0.5) { sweep = 0; tidy(); } } lawn.update(cam);
+    time.value += dt; carryOn(dt); flock.update(dt, cam, gov.now.shells); controls.update(dt); if (film.on) { film.update(dt, cam); cam.fov = wide * film.zoom; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(); clipper.update(dt, cam); fluff.update(dt); sound.update(dt, () => heard(flock.minds[Math.floor(Math.random() * flock.minds.length)].sheep)); if (n % 20 === 0 && flock.picked && regrow.hidden !== flock.picked.cut < 0.02) label(); if (held) clip(mid); if (clipper.on) { motor.set(true, clipper.strain); if ((sweep += dt) > 0.5) { sweep = 0; tidy(); } } lawn.update(cam);
     // Focus on what the camera orbits; blur the background more when close to a sheep.
     const d = cam.position.distanceTo(controls.focus), close = controls.tracking ? 1 : 0; lens.lens.focus += (Math.max(1, d - close * 0.35) - lens.lens.focus) * Math.min(1, dt * 6 + 0.02); lens.lens.aperture += ((close ? 5.5 : 1.7) - lens.lens.aperture) * Math.min(1, dt * 4);
     if (film.on) { lens.lens.focus = film.focus; lens.lens.aperture = film.blur; }
@@ -118,6 +131,6 @@ async function start() {
     if (!stats.hidden && t - shown > 500) { shown = t; const i = renderer.info.render; stats.textContent = `${gov.fps ? Math.round(gov.fps) + ' fps' : 'measuring'} · ${(i.triangles / 1000).toFixed(0)}k triangles · ${i.calls} draws · ${gov.now.dpr.toFixed(2)}x · ${q.name} ${gov.rung}`; }
   });
   star.sheep.play('idle'); star.state = 'idle'; star.left = 60; film.start(calm); document.body.classList.add('ready');
-  if (import.meta.env.DEV) Object.assign(window, { farm: { lens, lawn, U, controls, cam, scene, renderer, frame, sun, gov, flock, choose, clip, clipper, fluff, tidy, motor, sound, label, film, probeAt: (x: number, y: number) => { ray.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), cam); return !!flock.picked?.probe(ray); } } });
+  if (import.meta.env.DEV) Object.assign(window, { farm: { lens, lawn, U, controls, cam, scene, renderer, frame, sun, gov, flock, choose, clip, clipper, fluff, tidy, motor, sound, label, film, probeAt: (x: number, y: number) => { ray.setFromCamera(new THREE.Vector2((x / canvas.clientWidth) * 2 - 1, 1 - (y / canvas.clientHeight) * 2), cam); return !!flock.picked?.probe(ray); } } });
 }
 start().catch((e) => { console.error(e); $('fail').hidden = false; });
