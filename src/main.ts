@@ -16,7 +16,7 @@ import { Sound } from './core/sound';
 import { Clipper, Motor } from './sheep/clipper';
 import { Fluff } from './sheep/fluff';
 
-/** Touch screens show no buttons or text, so gestures and timers do their work. */
+/** Touch screens show only the regrow button, so gestures and a timer do the rest. */
 const bare = document.documentElement.classList.contains('bare');
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -50,16 +50,15 @@ async function start() {
   };
   /** Where a sheep is heard from: left or right of the view, and how far off. */
   const heard = (s: Sheep) => { s.voice = 0.9; const v = s.root.position.clone().project(cam), d = cam.position.distanceTo(s.root.position); return { pan: v.z < 1 ? v.x * 0.7 : 0, far: d, deep: s.root.scale.x ** 3 }; };
-  const finish = (s: Sheep) => { controls.drop(); clipper.show(false, cam); s.joy = calm ? 0 : 0.9; const h = heard(s); sound.bleat(h.pan, h.far, h.deep); navigator.vibrate?.([20, 60, 20]); label(); if (bare) { shorn = s; rest = 2.8; } };
-  // Without buttons: a shorn sheep is let go by itself, and once all are shorn the flock grows its wool back.
-  let shorn: Sheep | null = null, rest = 0, grow = 0;
+  const finish = (s: Sheep) => { controls.drop(); clipper.show(false, cam); s.joy = calm ? 0 : 0.9; const h = heard(s); sound.bleat(h.pan, h.far, h.deep); navigator.vibrate?.([20, 60, 20]); label(); if (bare) { shorn = s; rest = 6; } };
+  // Without a back button a shorn sheep is let go by itself, after long enough to regrow it instead.
+  let shorn: Sheep | null = null, rest = 0;
   const carryOn = (dt: number) => {
-    if (rest > 0 && (rest -= dt) <= 0) { if (flock.picked === shorn) choose(null); if (flock.minds.every((m) => m.sheep.bare)) grow = 3; }
-    if (grow > 0 && (grow -= dt) <= 0) { for (const m of flock.minds) m.sheep.regrowWool(); if (flock.picked) clipper.show(true, cam); label(); }
+    if (rest > 0 && (rest -= dt) <= 0) { if (flock.picked === shorn) choose(null); }
   };
   if (bare) controls.onOut = () => choose(null);
   back.onclick = () => choose(null);
-  regrow.onclick = () => { const s = flock.picked; for (const m of s ? [s] : flock.minds.map((o) => o.sheep)) m.regrowWool(); if (s) clipper.show(true, cam); label(); };
+  regrow.onclick = () => { rest = 0; const s = flock.picked; for (const m of s ? [s] : flock.minds.map((o) => o.sheep)) m.regrowWool(); if (s) clipper.show(true, cam); label(); };
   const COMB = 0.2; let last: Contact | null = null, sweep = 0;   // metres cut either side of the comb's centre
   const clip = (p: THREE.Vector2) => {
     const s = flock.picked; if (!s || s.bare) return false; ray.setFromCamera(p, cam); const h = s.probe(ray); if (!h) { last = null; return false; }
