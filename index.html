@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pocket Paddock</title>
+<meta name="claude:search" content="A realistic 3D sheep farm that runs in the browser: a fenced paddock with wind-blown grass, a red timber barn, a pond, trees and hills. Drag to look around, pinch to zoom, tap the ground to move, tap a sheep to pick it and sweep an electric clipper over it to take the wool off.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2343543a'/%3E%3Cpath d='M11 20v5M19 20v5' stroke='%23231f1c' stroke-width='2.4'/%3E%3Cg fill='%23f4eee0'%3E%3Ccircle cx='10' cy='16' r='5'/%3E%3Ccircle cx='15' cy='13' r='5.5'/%3E%3Ccircle cx='20' cy='16' r='5'/%3E%3Ccircle cx='15' cy='18' r='5'/%3E%3C/g%3E%3Cellipse cx='25' cy='14' rx='3' ry='4' fill='%23231f1c'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#43543a">
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="3D sheep farm"></canvas>
+<header><h1>Pocket Paddock</h1><button id="sound" aria-pressed="true">Sound on</button><button id="credits">About</button></header>
+<div id="stats" hidden></div>
+<footer>
+  <div id="tools" hidden><button id="regrow">Regrow wool</button><button id="back">Back to flock</button></div>
+  <div id="hint">Drag to look, pinch to zoom, tap a sheep</div></footer>
+<div id="dot"></div>
+<div id="film" hidden><p>Pocket Paddock</p><span>Tap to skip</span></div>
+<div id="load"><span>Pocket Paddock</span><div id="track"><div id="bar"></div></div><span id="fail" hidden>The farm could not start. This device or browser may not support WebGL 2.</span><button id="again" hidden>Reload</button></div>
+<dialog id="about" aria-labelledby="at">
+  <h2 id="at">Pocket Paddock</h2>
+  <p>Tap a sheep, then sweep the clipper over its wool. Drag anywhere else to turn, pinch to zoom.</p>
+  <p>On a keyboard: arrows turn, + and − zoom, Enter picks the nearest sheep, hold Space to clip, Esc goes back.</p>
+  <p><button id="perf" type="button" aria-pressed="false">Show frame rate</button></p>
+  <h2>Credits</h2>
+  <p>The look, light, sky, clouds, grass and fleece shading come from <a href="https://github.com/charlsyang/woolgathering">Woolgathering</a> by Charlsy Yang, used under the <a href="./assets/woolgathering-license.txt">MIT License</a>.</p>
+  <p>Scanned surfaces are from Poly Haven under CC0:</p>
+  <ul>
+    <li>Barn, fence and straw: <a href="https://polyhaven.com/a/weathered_planks">Weathered Planks</a>, <a href="https://polyhaven.com/a/rough_wood">Rough Wood</a>, <a href="https://polyhaven.com/a/corrugated_iron_02">Corrugated Iron 02</a>, <a href="https://polyhaven.com/a/stacked_stone_wall">Stacked Stone Wall</a>, <a href="https://polyhaven.com/a/withered_grass">Withered Grass</a></li>
+    <li>Earth: <a href="https://polyhaven.com/a/brown_mud">Brown Mud</a></li>
+    <li>Trees: <a href="https://polyhaven.com/a/tree_small_02">Tree Small 02</a></li>
+  </ul>
+  <p>The sheep, its animations, its wool texture, the clipper and every sound are original to this game. The barn, fence, gate and trough are too.</p>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

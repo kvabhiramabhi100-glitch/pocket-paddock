@@ -1,0 +1,74 @@
+<!doctype html><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+<script type="module">
+import * as T from 'three';
+import { GLTFLoader } from '/node_modules/three/examples/jsm/loaders/GLTFLoader.js';
+let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), R = (a, b) => a + rnd() * (b - a);
+const load = (n) => new GLTFLoader().loadAsync(`/raw/${n}/1k/${n}_1k.gltf`).then((g) => { const o = []; g.scene.traverse((m) => m.isMesh && o.push(m)); return o; });
+const tex = (u) => new T.TextureLoader().loadAsync(u).then((t) => { t.colorSpace = T.NoColorSpace; t.flipY = false; t.anisotropy = 8; return t; });
+// Unlit albedo; black texture background is cut away.
+const cut = (maps, key) => new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { m0: { value: maps[0] }, m1: { value: maps[1] ?? maps[0] } },
+  vertexShader: 'attribute float mat;varying vec2 u;varying float k;void main(){u=uv;k=mat;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: `uniform sampler2D m0,m1;varying vec2 u;varying float k;void main(){vec3 c=k>.5?texture2D(m1,u).rgb:texture2D(m0,u).rgb;if(k<.5&&max(c.r,max(c.g,c.b))<${key.toFixed(3)})discard;gl_FragColor=vec4(c,1.);}` });
+const r = new T.WebGLRenderer({ preserveDrawingBuffer: true, alpha: true, antialias: false });
+r.setClearColor(0, 0); r.outputColorSpace = T.LinearSRGBColorSpace;
+function sheet(w, h, cols, rows, cells) {
+  r.setSize(w, h, false); r.setScissorTest(true); const cw = w / cols, ch = h / rows;
+  cells.forEach(({ scene, box }, i) => {
+    const cam = new T.OrthographicCamera(box[0], box[1], box[3], box[2], -5, 5), x = (i % cols) * cw, y = h - (Math.floor(i / cols) + 1) * ch;
+    r.setViewport(x, y, cw, ch); r.setScissor(x, y, cw, ch); r.render(scene, cam);
+  });
+  return r.domElement.toDataURL('image/png');
+}
+const G1 = await load('grass_medium_01'), G2 = await load('grass_medium_02'), D = await load('dandelion_01'), C = await load('celandine_01');
+const map = async (n) => cut([await tex(`/raw/${n}/1k/textures/${n}_diff_1k.jpg`)], 0.09);
+const m1 = await map('grass_medium_01'), m2 = await map('grass_medium_02'), md = await map('dandelion_01'), mc = await map('celandine_01');
+function clump(specs) {                                   // [meshes, material, count, half width, min scale, max scale]
+  const s = new T.Scene();
+  for (const [src, mat, n, hw, a, b] of specs) for (let i = 0; i < n; i++) {
+    const g = src[Math.floor(rnd() * src.length)], o = new T.Mesh(g.geometry, mat), k = R(a, b);
+    o.position.set(R(-hw, hw), 0, R(-1, 1)); o.rotation.set(0, R(0, 6.28), R(-.12, .12)); o.scale.setScalar(k); s.add(o);
+  }
+  return s;
+}
+const dense = G1.filter((m) => m.geometry.attributes.position.count > 1000), tall = G1.filter((m) => { m.geometry.computeBoundingBox(); return m.geometry.boundingBox.max.y > .2; });
+const sq = [-.25, .25, 0, .5];
+window.out = {
+  veg: sheet(4096, 2048, 4, 2, [
+    { scene: clump([[dense, m1, 20, .13, 1.1, 1.7]]), box: [-.25, .25, 0, .3] },
+    { scene: clump([[dense, m1, 14, .12, 1.0, 1.6], [G2, m2, 3, .1, .7, .9]]), box: [-.25, .25, 0, .3] },
+    { scene: clump([[dense, m1, 12, .13, 1.0, 1.5], [tall, m1, 6, .1, .7, .95]]), box: [-.25, .25, 0, .3] },
+    { scene: clump([[tall, m1, 16, .11, 1, 1.4], [dense, m1, 8, .1, 1, 1.4]]), box: sq },
+    { scene: clump([[G2, m2, 9, .1, .9, 1.15]]), box: sq },
+    { scene: clump([[tall, m1, 9, .1, 1, 1.4], [G2, m2, 4, .1, .8, 1]]), box: sq },
+    { scene: clump([[D, md, 5, .1, .9, 1.3], [dense, m1, 7, .13, .9, 1.3]]), box: [-.25, .25, 0, .3] },
+    { scene: clump([[C, mc, 7, .11, .9, 1.3], [dense, m1, 6, .13, .9, 1.2]]), box: [-.25, .25, 0, .3] },
+  ]),
+};
+// Turf seen from above: a 2 m tile of the same grass, wrapped at the edges. Colour (with depth shading) and normals.
+{
+  const place = []; for (let i = 0; i < 2100; i++) place.push([dense[Math.floor(rnd() * dense.length)], R(-1, 1), R(-1, 1), R(0, 6.28), R(.7, 1.35)]);
+  const turf = (nrm) => {
+    const m = new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { m0: m1.uniforms.m0 },
+      vertexShader: 'varying vec2 u;varying float h;varying vec3 n;void main(){u=uv;vec4 w=modelMatrix*vec4(position,1.);h=w.y;n=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}',
+      fragmentShader: `uniform sampler2D m0;varying vec2 u;varying float h;varying vec3 n;void main(){vec3 c=texture2D(m0,u).rgb;if(max(c.r,max(c.g,c.b))<.09)discard;vec3 k=normalize(n);if(k.y<0.)k=-k;k=normalize(k+vec3(0.,.9,0.));
+        gl_FragColor=vec4(${nrm ? 'vec3(k.x,-k.z,k.y)*.5+.5' : 'c*mix(.5,1.12,smoothstep(0.,.15,h))'},1.);}` });
+    const s = new T.Scene();
+    for (const [src, x, z, a, k] of place) for (const dx of [-2, 0, 2]) for (const dz of [-2, 0, 2]) {
+      if (Math.abs(x + dx) > 1.3 || Math.abs(z + dz) > 1.3) continue;
+      const o = new T.Mesh(src.geometry, m); o.position.set(x + dx, 0, z + dz); o.rotation.y = a; o.scale.set(k, k * .8, k); s.add(o);
+    }
+    r.setScissorTest(false); r.setSize(2048, 2048, false); r.setViewport(0, 0, 2048, 2048); r.setClearColor(nrm ? 0x8080ff : 0x23260f, 1);
+    const cam = new T.OrthographicCamera(-1, 1, 1, -1, .1, 10); cam.position.y = 5; cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); r.render(s, cam);
+    return r.domElement.toDataURL('image/png');
+  };
+  window.out.turf = turf(false); window.out.turfn = turf(true); r.setClearColor(0, 0);
+}
+const meta = await (await fetch('/raw/bake/leaf-chunks.json')).json(), all = new Float32Array(await (await fetch('/raw/bake/leaf-chunks.bin')).arrayBuffer());
+const lm = cut([await tex('/raw/tree_small_02/1k/textures/tree_small_02_leaves_diff_1k.jpg'), await tex('/raw/tree_small_02/1k/textures/tree_small_02_branch_diff_1k.jpg')], 0.09);
+window.out.leaves = sheet(4096, 4096, 2, 2, meta.map(({ offset, floats }) => {
+  const ib = new T.InterleavedBuffer(all.subarray(offset, offset + floats), 6), g = new T.BufferGeometry();
+  g.setAttribute('position', new T.InterleavedBufferAttribute(ib, 3, 0)); g.setAttribute('uv', new T.InterleavedBufferAttribute(ib, 2, 3)); g.setAttribute('mat', new T.InterleavedBufferAttribute(ib, 1, 5));
+  const s = new T.Scene(), o = new T.Mesh(g, lm); o.frustumCulled = false; s.add(o); return { scene: s, box: [-.38, .38, -.38, .38] };
+}));
+window.done = true;
+</script>

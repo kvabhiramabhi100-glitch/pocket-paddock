@@ -1,0 +1,38 @@
+<!doctype html><script type="module">
+import * as THREE from '/node_modules/three/build/three.module.js';
+import { clouds } from './clouds.js';
+import noiseFrag from './noise3d.frag.glsl?raw'; import cloudFrag from './cloud.frag.glsl?raw'; import common from '../../src/meadow/common.glsl?raw';
+import { LIGHT } from '../../src/meadow/light.ts';
+const r = new THREE.WebGLRenderer({ preserveDrawingBuffer: true }), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), scene = new THREE.Scene(), tri = new THREE.BufferGeometry();
+tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); const mesh = new THREE.Mesh(tri); mesh.frustumCulled = false; scene.add(mesh);
+const mat = (f, uniforms) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms, fragmentShader: f, vertexShader: 'out vec2 vUv;void main(){vUv=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}' });
+const png = (w, h, data) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').putImageData(new ImageData(data, w, h), 0, 0); return c.toDataURL('image/png'); };
+function volume(n) {
+  const rt = new THREE.WebGL3DRenderTarget(n, n, n, { type: THREE.UnsignedByteType, depthBuffer: false }), t = rt.texture; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter;
+  mesh.material = mat(noiseFrag, { uLayer: { value: 0 }, uSize: { value: n } }); for (let z = 0; z < n; z++) { mesh.material.uniforms.uLayer.value = z; r.setRenderTarget(rt, z); r.render(scene, cam); } return rt;
+}
+/** 64 slices of the wool noise laid out 8 by 8, RGB = the three Worley octaves. */
+window.noise = () => {
+  const n = 64, rt = volume(n), out = new Uint8ClampedArray(n * n * 64 * 4), a = new Uint8Array(n * n * 4), flat = new THREE.WebGLRenderTarget(n, n, { depthBuffer: false }), W = n * 8;
+  mesh.material = mat(noiseFrag, { uLayer: { value: 0 }, uSize: { value: n } });
+  for (let z = 0; z < n; z++) { mesh.material.uniforms.uLayer.value = z; r.setRenderTarget(flat); r.render(scene, cam); r.readRenderTargetPixels(flat, 0, 0, n, n, a); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const s = (y * n + x) * 4, d = (((z >> 3) * n + y) * W + (z & 7) * n + x) * 4; out[d] = a[s + 1]; out[d + 1] = a[s + 2]; out[d + 2] = a[s + 3]; out[d + 3] = 255; } }
+  return png(W, W, out);
+};
+let u; const v4 = (a, n) => Array.from({ length: n }, (_, i) => new THREE.Vector4(...(a[i] ?? [0, 0, 0, 0])));
+window.prepare = () => {
+  const c = clouds(), V = (k) => ({ value: new THREE.Vector3(...LIGHT[k]) });
+  u = { uTime: { value: 0 }, uSunDir: V('dir'), uSunColor: V('sun'), uSkyAmbient: V('sky'), uGroundBounce: V('ground'), uWindDir: { value: new THREE.Vector2(...LIGHT.wind) },
+    uNoise: { value: volume(128).texture }, uObjCount: { value: c.A.length }, uBlobs: { value: v4(c.blobs, 400) }, uNeckA: { value: new THREE.Vector4() }, uNeckB: { value: new THREE.Vector4() }, uNeckInfo: { value: new THREE.Vector4(-1, 0, 0, 0) },
+    uSteps: { value: 56 }, uLightSteps: { value: 6 }, uVeilOpacity: { value: 1 }, uFrame: { value: 0 }, uCamPos: { value: new THREE.Vector3(0, 3, 0) }, uRect: { value: new THREE.Vector4() }, uElev: { value: new THREE.Vector2(...LIGHT.panorama) } };
+  for (const k of 'ABCDEN') u['uObj' + k] = { value: v4(c[k], 36) };
+  mesh.material = mat(common + cloudFrag, u); return c.A.length + ' clouds, ' + c.blobs.length + ' blobs';
+};
+/** One tile. RGB = sqrt(colour / 8), not multiplied by alpha. */
+window.tile = (x, y, w, h, W, H) => {
+  const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType, depthBuffer: false }), a = new Float32Array(w * h * 4), o = new Uint8ClampedArray(w * h * 4);
+  u.uRect.value.set(x / W, y / H, w / W, h / H); r.setRenderTarget(rt); r.render(scene, cam); r.readRenderTargetPixels(rt, 0, 0, w, h, a); rt.dispose();
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const s = ((h - 1 - j) * w + i) * 4, d = (j * w + i) * 4, k = a[s + 3]; for (let c = 0; c < 3; c++) o[d + c] = 255 * Math.sqrt(Math.min(1, (k > 1e-4 ? a[s + c] / k : 0) / 8)); o[d + 3] = 255 * k; }
+  let b = ''; for (let i = 0; i < o.length; i += 32768) b += String.fromCharCode(...o.subarray(i, i + 32768)); return btoa(b);
+};
+window.ready = true;
+</script>
